@@ -1,0 +1,18 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: linkgo
+      POSTGRES_USER: linkgo
+      POSTGRES_PASSWORD: linkgo_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - linkgo_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U linkgo -d linkgo"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  linkgo_pg:

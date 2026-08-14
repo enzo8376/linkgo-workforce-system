@@ -1,0 +1,7 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getSessionUser, isManagerRole } from '@/lib/auth';
+import { db, withTransaction } from '@/lib/db';
+import { getSettings } from '@/lib/settings';
+import { writeAudit } from '@/lib/audit';
+export async function GET(){const u=await getSessionUser();if(!u||!isManagerRole(u.role))return NextResponse.json({message:'未授權'},{status:403});return NextResponse.json(await getSettings());}
+export async function POST(req:NextRequest){const u=await getSessionUser();if(!u||!['SUPER_ADMIN','ADMIN'].includes(u.role))return NextResponse.json({message:'未授權'},{status:403});const b=await req.json();const allowed:{[k:string]:unknown}={driver_scheduling_open:Boolean(b.driverSchedulingOpen),mobile_reservation_open:Boolean(b.mobileReservationOpen),driver_lock_days:Math.max(0,Math.min(30,Number(b.driverLockDays??7))),next_month_open_day:Math.max(1,Math.min(28,Number(b.nextMonthOpenDay??20)))};await withTransaction(async c=>{const before=await getSettings();for(const [k,v] of Object.entries(allowed))await c.query(`INSERT INTO system_settings(key,value,updated_by,updated_at) VALUES($1,$2::jsonb,$3,now()) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_by=EXCLUDED.updated_by,updated_at=now()`,[k,JSON.stringify(v),u.id]);await writeAudit(c,{actorUserId:u.id,action:'UPDATE_SETTINGS',entityType:'system_settings',before,after:allowed});});return NextResponse.json({success:true});}
